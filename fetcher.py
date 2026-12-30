@@ -2,12 +2,13 @@
 import math, time
 from datetime import date, timedelta
 from urllib.error import HTTPError, URLError 
-from ai import PROMPT_VERSION, blend 
-from scoring import score 
+from aiscorer import PROMPT_VERSION, blend 
+from scoring import score, ScoringVersion
 RetryCodes = {429, 500, 502, 503, 504}
 FatalAiCodes = {400, 401, 403, 404}
 AiChunk = 20
 AiMaxCandidates = 24
+CacheName = "v" + str(ScoringVersion) + "|" + provider.name + "|" + topic + ...
 
 class Cancelled(Exception):
     pass 
@@ -51,7 +52,7 @@ def with_retry(call, tries=3, wait=2, cancel=None, on_wait=None):
                 raise
         Pause = wait * (2**Attempt)
         if on_wait:
-            on_wait("Temporary problem, retrying in" + str(Pause) + "s...")
+            on_wait("Temporary problem, retrying in " + str(Pause) + "s...")
         nap(Pause, cancel)
 
 def fetch_week(provider, key, topic, first, last, paid, cache, cancel = None, on_wait=None):
@@ -204,48 +205,57 @@ def next_best(ranked, seen):
             return a
     return None
 
-def run_search(provider, key, topics, start, end, count, per_topic, paid, cache, progress=None, cancel=None, rater=None):
-    RES = Result()
-    BLOCKS = list(weeks(start, end))
-    Total = len(BLOCKS) * (len(topics) + (1 if rater else 0))
-    Done = 0
-    STATE = {"dead": False}
-    def tell(message):
+API_ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError)
+def explain_error(provider, error):
+    if isinstance(error, HTTPError):
+        return (provider.name + " returned error " + str(error.code) + ". 401/403: check key or plan | 429: limit reached")
+    return "Could not fetch or read the response: " + str(error)
+
+def process_week(provider, key, topics, first, last, count, per_topic, paid, cache, res, state, rater=None, cancel= None, note=None, step=None):
+    if note is None:
+        note = lambda text: None 
+    if step is None:
+        step = lambda: None 
+    pools = []
+    for topic in topics:
+        note("Week of " + str(first) + ": " + topic)
+        pools.append(fetch_week(provider, key, topic, first, last, paid, cache, cancel, note))
+        step()
+    if rater:
+        note("Week of " + str(first) + ": AI rating")
+        pools = rate_week(pools, count, per_topic, rater, cache, state, first, res, cancel, note)
+        step()
+    if not per_topic:
+        merged = []
+        for pool in pools:
+            merged.extend(pool)
+        pools = [merged]
+    chosen, owner = pick_top(pools, count, res.seen)
+    res.chosen.extend(chosen)
+    res.owner.update(owner)
+
+def run_search(provider, key, topics, start, end, count, per_topic, paid, cache, progress=None, cancel = None, rater= None):
+    res = Result()
+    blocks = list(weeks(start, end))
+    total = len(blocks) * (len(topics) + (1 if rater else 0))
+    state = {"dead": False}
+    done = []
+
+    def note(text):
         if progress:
-            progress(Done, Total, message)
+            progress(done[0], total , text)
+    def step():
+        done[0] += 1
     try:
-        for first, last in BLOCKS:
+        for first, last in blocks:
             if cancel and cancel.is_set():
                 raise Cancelled()
-            POOLS = []
-            for t in topics:
-                if cancel and cancel.is_set():
-                    raise Cancelled()
-                tell("Week of " + str(first) + ": " + t)
-                POOL = fetch_week(provider, key, t, first, last, paid, cache, cancel, tell)
-                POOLS.append(POOL)
-                Done += 1
-            if rater:
-                tell("Week of " + str(first) + ": AI rating")
-                POOLS = rate_week(POOLS, count, per_topic, rater, cache, STATE, first, RES, cancel, tell)
-                Done += 1
-            if cancel and cancel.is_set():
-                raise Cancelled()
-            if not per_topic:
-                MERGED = []
-                for pool in POOLS:
-                    MERGED.extend(pool)
-                POOLS = [MERGED]
-            CHOSEN, OWNER = pick_top(POOLS, count, RES.seen)
-            RES.chosen.extend(CHOSEN)
-            RES.owner.update(OWNER)
-        tell("Done")
+            process_week(provider, key, topics, first, last, count, per_topic, paid, cache, res, state, rater, cancel, note, step)
+        note("Done")
     except Cancelled:
-        RES.cancelled = True
-        RES.error = "Cancelled"
-    except HTTPError as e:
-        RES.error = provider.name + " returned error " + str(e.code) + "."
-    except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
-        RES.error = "Could not fetch or read the response: " + str(e)
-    RES.chosen.sort(key=lambda a: a.get("date") or "")
-    return RES
+        res.cancelled=True
+        res.error = "Cancelled"
+    except API_ERRORS as e:
+        res.error = explain_error(provider, e)
+    res.chosen.sort(key=lambda a: a.get("date") or "")
+    return res
