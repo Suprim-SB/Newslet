@@ -5,7 +5,7 @@ PROMPT_VERSION = 2
 AiWeight = 0.7
 MaxSnippet = 280
 
-PRESET = { #i only added one for now
+PRESETS = { #i only added one for now
     "Gemini": {
         "base": "https://generativelanguage.googleapis.com/v1beta/openai",
         "model": "gemini-3.6-flash",

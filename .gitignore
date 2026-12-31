@@ -1,0 +1,6 @@
+build/
+dist/
+key.json
+news_cache.json
+__pycache__
+*.spec
