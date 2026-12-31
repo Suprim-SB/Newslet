@@ -4,3 +4,4 @@ key.json
 news_cache.json
 __pycache__
 *.spec
+*.json

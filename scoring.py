@@ -108,3 +108,6 @@ def score(text, title="", url=""):
 def count_term(full, term):
     pattern = r"\b" + re.escape(term) + r"\b"
     return len(re.findall(pattern, full))
+
+
+

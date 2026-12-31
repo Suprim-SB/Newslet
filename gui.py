@@ -175,7 +175,7 @@ def run_one_week(bar):
     try:
         process_week(
             provider, key, topics, first, last, count, per_topic, paid, 
-            job["cache"], job["res"], job["state"], rater,show, step)
+            job["cache"], job["res"], rater, show, step)
     except API_ERRORS as err:
         storage.save_cache(job["cache"])
         finish_job(error = explain_error(provider, err))

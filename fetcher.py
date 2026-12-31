@@ -8,8 +8,7 @@ RetryCodes = {429, 500, 502, 503, 504}
 FatalAiCodes = {400, 401, 403, 404}
 AiChunk = 8
 AiMaxCandidates = 24
-class Cancelled(Exception):
-    pass 
+
 class Result:
     def __init__(self):
         self.chosen = []
@@ -31,13 +30,6 @@ def earliest_allowed(provider, paid):
         return None 
     return date.today() - timedelta(days=Days)
 
-def nap(seconds, cancel = None):
-    Steps = math.ceil(seconds * 4)
-    for _ in range(Steps):
-        if cancel and cancel.is_set():
-            raise Cancelled()
-        time.sleep(0.25)
-  
 def with_retry(call, tries=3, wait=2, on_wait=None):
     for Attempt in range(tries):
         try:
@@ -83,12 +75,12 @@ def fetch_week(provider, key, topic, first, last, paid, cache, on_wait=None):
             "ai_reason": "", 
             "why": ", ".join(WHYPARTS),
             })
-    nap(provider.pause, cancel)
+    time.sleep(provider.pause)
     if STORIES and last < date.today():
         cache[CacheName] = STORIES
     return STORIES
 
-def rate_week(pools, count, per_topic, rater, cache, state, first, res, on_wait):
+def rate_week(pools, count, per_topic, rater, cache, first, res, on_wait):
     CANDS = []
     if per_topic:
         for pool in pools:
@@ -112,7 +104,6 @@ def rate_week(pools, count, per_topic, rater, cache, state, first, res, on_wait)
     for a in UNIQUE:
         Url = a["url"]
         CacheName = "ai" + str(PROMPT_VERSION) + "|" + Tag + "|" + Url
-        Hit = cache.get(CacheName)
         if CacheName in cache:
             RATINGS[Url] = tuple(cache[CacheName])
         else:
@@ -130,7 +121,7 @@ def rate_week(pools, count, per_topic, rater, cache, state, first, res, on_wait)
         except HTTPError as e:
             res.warnings.append("AI error " + str(e.code) + " (week of " + str(first) + "); kept rule scores")
             if e.code in FatalAiCodes:
-                res.ai_code = True 
+                res.ai_off = True
                 res.warnings.append("AI turned off for the rest of this batch")
             break 
         except( OSError, ValueError, KeyError, TypeError, IndexError) as e:
@@ -187,7 +178,7 @@ def explain_error(provider, error):
         return (provider.name + " returned error " + str(error.code) + ". 401/403: check key or plan | 429: limit reached")
     return "Could not fetch or read the response: " + str(error)
 
-def process_week(provider, key, topics, first, last, count, per_topic, paid, cache, res, state, rater=None, note=None, step=None):
+def process_week(provider, key, topics, first, last, count, per_topic, paid, cache, res, rater=None, note=None, step=None):
     pools = []
     for topic in topics:
         if note:

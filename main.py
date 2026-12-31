@@ -1,7 +1,6 @@
 #this launches the streamlit app 
 import subprocess, sys
 from pathlib import Path 
-
 AppFile = Path(__file__).with_name("gui.py")
 def main():
     try:

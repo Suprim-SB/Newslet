@@ -5,7 +5,7 @@ class NYT(Provider):
     name = "New York Times"
     env = "Nyt_Api_Key"
     pause = 12.5
-    note = "This is slow at only 5 calls per minutes"
+    note = "You can sadly no longer get a new api key, use this if you have one already"
     SECTION = {
         "world": "World",
         "environment": "Climate",
