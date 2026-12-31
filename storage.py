@@ -1,10 +1,14 @@
 #it loads and saves the article cache and api keys
-import json 
+import json, sys
 from pathlib import Path 
 
-HERE = Path(__file__).parent 
+if getattr(sys, "frozen", False):
+    HERE = Path(sys.executable).parent
+else:
+    HERE = Path(__file__).parent 
+
 CACHEFILE = HERE / "news_cache.json"
-KEYFILE = HERE / "keys.json"
+KEYFILE = HERE / "key.json"
 
 def load_json(path, default):
     try:

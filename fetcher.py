@@ -1,5 +1,5 @@
 #the part of the program that handles fetching, by splitting dates into weeks, and then picks the top stories
-import math, time
+import time
 from datetime import date, timedelta
 from urllib.error import HTTPError, URLError 
 from aiscorer import PROMPT_VERSION, blend 
@@ -17,7 +17,7 @@ class Result:
         self.seen = set()
         self.error = ""
         self.warnings = []
-        self.cancelled = False
+        self.ai_off = False
 
 def weeks(start, end):
     while start <= end:
@@ -38,7 +38,7 @@ def nap(seconds, cancel = None):
             raise Cancelled()
         time.sleep(0.25)
   
-def with_retry(call, tries=3, wait=2, cancel=None, on_wait=None):
+def with_retry(call, tries=3, wait=2, on_wait=None):
     for Attempt in range(tries):
         try:
             return call()
@@ -53,19 +53,15 @@ def with_retry(call, tries=3, wait=2, cancel=None, on_wait=None):
         Pause = wait * (2**Attempt)
         if on_wait:
             on_wait("Temporary problem, retrying in " + str(Pause) + "s... | Reason : " + reason)
-        nap(Pause, cancel)
+        time.sleep(Pause)
 
-def fetch_week(provider, key, topic, first, last, paid, cache, cancel = None, on_wait=None):
+def fetch_week(provider, key, topic, first, last, paid, cache, on_wait=None):
     CacheName = f"v{ScoringVersion}|{provider.name}|{topic}|{first}|{last}|paid={paid}"
     if CacheName in cache:
         return cache[CacheName]
-    if cancel and cancel.is_set():
-        raise Cancelled()
-    RAW = with_retry(lambda: provider.search(key, topic, first, last, paid),cancel = cancel, on_wait=on_wait)
+    RAW = with_retry(lambda: provider.search(key, topic, first, last, paid),on_wait=on_wait)
     STORIES = []
     for a in RAW or []:
-        if cancel and cancel.is_set():
-            raise Cancelled()
         Title = a.get("title") or ""
         Summary = a.get("summary") or ""
         Text = a.get("text") or ""
@@ -92,15 +88,7 @@ def fetch_week(provider, key, topic, first, last, paid, cache, cancel = None, on
         cache[CacheName] = STORIES
     return STORIES
 
-def is_good_rating(item):
-    if not isinstance(item, (list, tuple)) or len(item) != 2:
-        return False
-    score_val = item[0]
-    if type(score_val) not in (int, float):
-        return False
-    return 0<= score_val <= 10
-
-def rate_week(pools, count, per_topic, rater, cache, state, first, res, cancel, on_wait):
+def rate_week(pools, count, per_topic, rater, cache, state, first, res, on_wait):
     CANDS = []
     if per_topic:
         for pool in pools:
@@ -125,44 +113,29 @@ def rate_week(pools, count, per_topic, rater, cache, state, first, res, cancel, 
         Url = a["url"]
         CacheName = "ai" + str(PROMPT_VERSION) + "|" + Tag + "|" + Url
         Hit = cache.get(CacheName)
-        if is_good_rating(Hit):
-            RATINGS[Url] = (Hit[0], str(Hit[1]))
+        if CacheName in cache:
+            RATINGS[Url] = tuple(cache[CacheName])
         else:
             TODO.append(dict(a))
     for i in range(0, len(TODO), AiChunk):
-        if state["dead"]:
+        if res.ai_off:
             break 
-        if cancel and cancel.is_set():
-            raise Cancelled()
         CHUNK = TODO[i:i + AiChunk]
         try:
-            RAW = with_retry(lambda: rater(CHUNK), cancel=cancel, on_wait=on_wait)
-            if not isinstance(RAW, dict):
-                raise ValueError("Invalid AI response")
-            PARSED = []
-            for k, Value in RAW.items():
-                Index = int(k) if isinstance(k, str) and k.isdigit() else k
-                if not isinstance(Index, int) or not 0 <= Index < len(CHUNK):
-                    raise ValueError("Invalid AI article index")
-                if not is_good_rating(Value):
-                    raise ValueError("Invalid Ai rating")
-                PARSED.append((Index, (Value[0], str(Value[1]))))
-            for Index, Rating in PARSED:
-                Url = CHUNK[Index]["url"]
-                RATINGS[Url] = Rating
-                CacheName = "ai" + str(PROMPT_VERSION) + "|" + Tag + "|" + Url
-                cache[CacheName] = list(Rating)
-        except Cancelled:
-            raise 
+            ratings = with_retry(lambda: rater(CHUNK), on_wait=on_wait)
+            for index, rating in ratings.items():
+                url = CHUNK[index]["url"]
+                RATINGS[url] = rating 
+                cache["ai" + str(PROMPT_VERSION) + "|" + Tag + "|" + url] = list(rating)
         except HTTPError as e:
             res.warnings.append("AI error " + str(e.code) + " (week of " + str(first) + "); kept rule scores")
             if e.code in FatalAiCodes:
-                state["dead"] = True 
+                res.ai_code = True 
                 res.warnings.append("AI turned off for the rest of this batch")
-            break
-        except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
-            res.warnings.append("AI skipped for week of " + str(first) + ": " + str(e))
             break 
+        except( OSError, ValueError, KeyError, TypeError, IndexError) as e:
+            res.warnings.append("AI skipped for week of " + str(first) + ": " + str(e))
+            break
     complete = all(a["url"] in RATINGS for a in UNIQUE)
     if not complete:
         res.warnings.append("AI incomplete for week of " + str(first) + ", now it will be ranked by keywords only")
@@ -214,51 +187,22 @@ def explain_error(provider, error):
         return (provider.name + " returned error " + str(error.code) + ". 401/403: check key or plan | 429: limit reached")
     return "Could not fetch or read the response: " + str(error)
 
-def process_week(provider, key, topics, first, last, count, per_topic, paid, cache, res, state, rater=None, cancel= None, note=None, step=None):
-    if note is None:
-        note = lambda text: None 
-    if step is None:
-        step = lambda: None 
+def process_week(provider, key, topics, first, last, count, per_topic, paid, cache, res, state, rater=None, note=None, step=None):
     pools = []
     for topic in topics:
-        note("Week of " + str(first) + ": " + topic)
-        pools.append(fetch_week(provider, key, topic, first, last, paid, cache, cancel, note))
-        step()
+        if note:
+            note("Week of " + str(first) + ": " + topic)
+        pools.append(fetch_week(provider, key, topic, first, last, paid, cache, note))
+        if step:
+            step()
     if rater:
-        note("Week of " + str(first) + ": AI rating")
-        pools = rate_week(pools, count, per_topic, rater, cache, state, first, res, cancel, note)
-        step()
+        if note:
+            note("Week of " + str(first) + ": AI rating")
+        pools = rate_week(pools, count, per_topic, rater, cache, first, res, note)
+        if step:
+            step()
     if not per_topic:
-        merged = []
-        for pool in pools:
-            merged.extend(pool)
-        pools = [merged]
+        pools = [[a for pool in pools for a in pool]]
     chosen, owner = pick_top(pools, count, res.seen)
     res.chosen.extend(chosen)
     res.owner.update(owner)
-
-def run_search(provider, key, topics, start, end, count, per_topic, paid, cache, progress=None, cancel = None, rater= None):
-    res = Result()
-    blocks = list(weeks(start, end))
-    total = len(blocks) * (len(topics) + (1 if rater else 0))
-    state = {"dead": False}
-    done = [0]
-
-    def note(text):
-        if progress:
-            progress(done[0], total , text)
-    def step():
-        done[0] += 1
-    try:
-        for first, last in blocks:
-            if cancel and cancel.is_set():
-                raise Cancelled()
-            process_week(provider, key, topics, first, last, count, per_topic, paid, cache, res, state, rater, cancel, note, step)
-        note("Done")
-    except Cancelled:
-        res.cancelled=True
-        res.error = "Cancelled"
-    except API_ERRORS as e:
-        res.error = explain_error(provider, e)
-    res.chosen.sort(key=lambda a: a.get("date") or "")
-    return res

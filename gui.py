@@ -52,7 +52,7 @@ def start_job():
         if not ai_key or not model:
             ss.problem = "AI mode needs an AI key and a model name"
             return 
-        rater = aiscorer.make_rater(aiscorer.PRESETS[ai_name]["base"], ai_key, model)
+        rater = aiscorer.Rater(aiscorer.PRESETS[ai_name]["base"], ai_key, model)
         keys[f"AI:{ai_name}"] = ai_key
         keys[f"AIMODEL:{ai_name}"] = model 
     storage.save_keys(keys)
@@ -61,7 +61,6 @@ def start_job():
         "blocks": list(weeks(start, end)),
         "i": 0,
         "res": Result(),
-        "state": {"dead": False},
         "cache": storage.load_cache(),
         "status": "running",
         "error": None ,
@@ -176,7 +175,7 @@ def run_one_week(bar):
     try:
         process_week(
             provider, key, topics, first, last, count, per_topic, paid, 
-            job["cache"], job["res"], job["state"], rater, None, show, step, )
+            job["cache"], job["res"], job["state"], rater,show, step)
     except API_ERRORS as err:
         storage.save_cache(job["cache"])
         finish_job(error = explain_error(provider, err))
@@ -272,7 +271,7 @@ if ss.stories:
         column_config=col_config,
     )
     ss.kept = set(edited.loc[edited["Keep"], "Link"])
-    with st.expander("Read full article"):
+    with st.expander("Read full title"):
         for s in ss.stories:
             st.markdown(f"**[{s['title']}]({s['url']})**")
             st.caption(format_why(s))

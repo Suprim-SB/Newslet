@@ -65,32 +65,26 @@ def chat(base, key, model, messages):
     return result["choices"][0]["message"]["content"]
 
 def parse_ratings(reply, count):
-    reply = re.sub(r"```(?:json)?", "", reply or "")
-    match = re.search(r"\[.*\]", reply, re.DOTALL)
-    if not match:
-        raise ValueError("AI did not return a JSON list")
-    articles = json.loads(match.group())
+    text = (reply or "").replace("```json", "").replace("```", "")
+    text = text[text.find("["):text.rfind("]") +1]
     ratings = {}
-    for article in articles:
+    for item in json.loads(text):
         try:
-            i = int(article["id"])
-            score = float(article["score"])
+            i = int(item["id"])
+            score = max(0.0, min(10.0, float(item["score"])))
         except (KeyError, TypeError, ValueError):
-            continue 
-        if 0<=i<count:
-            score = max(0, min(10, score))
-            reason = str(article.get("reason", ""))[:160]
-            ratings[i] = (score, reason)
+            continue
+        if 0 <= i < count:
+            ratings[i] = (score, str(item.get("reason", ""))[:160])
     return ratings
     
-def make_rater(base, key, model):
-    def rate(items):
-        messages = build_messages(items)
-        reply = chat(base, key, model, messages)
+class Rater:
+    def __init__(self, base, key, model):
+        self.base, self.key, self.model = base, key, model
+        self.tag = f"{base}|{model}"
+    def __call__(self, items):
+        reply = chat(self.base, self.key, self.model, build_messages(items))
         return parse_ratings(reply, len(items))
-
-    rate.tag = f"{base}|{model}"
-    return rate
 
 def blend(rule_score, ai_score):
     final_score = (AiWeight * ai_score + (1-AiWeight) * rule_score)
