@@ -19,23 +19,23 @@ class NYT(Provider):
 
     def search(self, key, topic, first, last, paid):
         parameters = {
-            "begin-date": first.strftime("%Y%m%d"),
-            "end-date": last.strftime("%Y%m%d"),
+            "begin_date": first.strftime("%Y%m%d"),
+            "end_date": last.strftime("%Y%m%d"),
             "fq": 'section_name:("' + self.SECTION[topic] + '")',
             "sort": "relevance",
             "api-key": key
         }
-        data = self.get_json("https://nytimes.com/svc/search/v2/articlesearch.json",parameters)
+        data = self.get_json("https://api.nytimes.com/svc/search/v2/articlesearch.json", parameters)
         RESULTS = []
-        for a in data["response"]["docs"]:
+        for a in data["response"]["docs"] or []:
             Summary = a.get("abstract") or a.get("snippet") or ""
             Lead = a.get("lead_paragraph") or ""
 
             Article = {
-                "date": a["pub_date"]["10"],
+                "date": a["pub_date"][:10],
                 "title": a["headline"]["main"],
                 "summary": Summary,
-                "text": Summary + " " + Lead,
+                "text": Lead,
                 "url": a["web_url"]
             }
 

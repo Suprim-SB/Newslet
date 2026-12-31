@@ -12,7 +12,7 @@ QUERIES = {
 }
 class Gnews(Provider):
     name = "GNews"
-    env = "Gnews_Api_Key"
+    env = "GNEWS_API_KEY"
     free_days = 30
     note = "Free plan is only the last 30 days"
 
@@ -35,7 +35,7 @@ class Gnews(Provider):
                 "date": a["publishedAt"][:10],
                 "title": a["title"],
                 "summary": Description,
-                "text": Description + " " + Content,
+                "text": Content,
                 "url": a["url"]
             }
             RESULTS.append(Article)

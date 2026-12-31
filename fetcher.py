@@ -6,10 +6,8 @@ from aiscorer import PROMPT_VERSION, blend
 from scoring import score, ScoringVersion
 RetryCodes = {429, 500, 502, 503, 504}
 FatalAiCodes = {400, 401, 403, 404}
-AiChunk = 20
+AiChunk = 8
 AiMaxCandidates = 24
-CacheName = "v" + str(ScoringVersion) + "|" + provider.name + "|" + topic + ...
-
 class Cancelled(Exception):
     pass 
 class Result:
@@ -47,16 +45,18 @@ def with_retry(call, tries=3, wait=2, cancel=None, on_wait=None):
         except HTTPError as e:
             if e.code not in RetryCodes or Attempt == tries - 1:
                 raise
-        except (URLError, TimeoutError, ConnectionError):
+            reason = str(e)
+        except (URLError, TimeoutError, ConnectionError) as e:
             if Attempt == tries-1:
                 raise
+            reason = str(e)
         Pause = wait * (2**Attempt)
         if on_wait:
-            on_wait("Temporary problem, retrying in " + str(Pause) + "s...")
+            on_wait("Temporary problem, retrying in " + str(Pause) + "s... | Reason : " + reason)
         nap(Pause, cancel)
 
 def fetch_week(provider, key, topic, first, last, paid, cache, cancel = None, on_wait=None):
-    CacheName = provider.name + "|" + topic + "|" + str(first) + "|" + str(last) + "|paid=" + str(paid)
+    CacheName = f"v{ScoringVersion}|{provider.name}|{topic}|{first}|{last}|paid={paid}"
     if CacheName in cache:
         return cache[CacheName]
     if cancel and cancel.is_set():
@@ -88,7 +88,7 @@ def fetch_week(provider, key, topic, first, last, paid, cache, cancel = None, on
             "why": ", ".join(WHYPARTS),
             })
     nap(provider.pause, cancel)
-    if last < date.today():
+    if STORIES and last < date.today():
         cache[CacheName] = STORIES
     return STORIES
 
@@ -163,6 +163,9 @@ def rate_week(pools, count, per_topic, rater, cache, state, first, res, cancel, 
         except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
             res.warnings.append("AI skipped for week of " + str(first) + ": " + str(e))
             break 
+    complete = all(a["url"] in RATINGS for a in UNIQUE)
+    if not complete:
+        res.warnings.append("AI incomplete for week of " + str(first) + ", now it will be ranked by keywords only")
     NEWPOOLS = []
     for pool in pools:
         NEWPOOL = []
@@ -171,7 +174,7 @@ def rate_week(pools, count, per_topic, rater, cache, state, first, res, cancel, 
             if Url not in ADDED:
                 continue 
             STORY = dict(a)
-            if Url in RATINGS:
+            if complete and Url in RATINGS:
                 AiScore, Reason = RATINGS[Url]
                 STORY["ai_score"] = AiScore
                 STORY["ai_reason"] = Reason
@@ -239,7 +242,7 @@ def run_search(provider, key, topics, start, end, count, per_topic, paid, cache,
     blocks = list(weeks(start, end))
     total = len(blocks) * (len(topics) + (1 if rater else 0))
     state = {"dead": False}
-    done = []
+    done = [0]
 
     def note(text):
         if progress:

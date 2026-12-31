@@ -193,7 +193,7 @@ def draw_sidebar(saved_keys):
         provider_name = st.selectbox("News provider", list(PROVIDERS), key="provider")
         provider = PROVIDERS[provider_name]
         default_key = saved_keys.get(provider.name) or os.environ.get(provider.env, "")
-        st.text_input("News API key", type="password", key=f"newskey_{provider.name}", value=default_key)
+        st.text_input("News API key", key=f"newskey_{provider.name}", value=default_key, autocomplete="off")
         st.caption(provider.note)
         st.date_input("From", value=date(2026, 8, 1), key="start")
         st.date_input("To", value=date(2027, 1, 31), key="end")
@@ -212,7 +212,7 @@ def draw_sidebar(saved_keys):
         preset = aiscorer.PRESETS[ai_name]
         default_ai_key = saved_keys.get(f"AI:{ai_name}") or os.environ.get(preset["env"], "")
         default_model = saved_keys.get(f"AIMODEL:{ai_name}") or preset["model"]
-        st.text_input("AI API key", type="password", key=f"aikey_{ai_name}", disabled=not ai_on, value=default_ai_key)
+        st.text_input("AI API key", key=f"aikey_{ai_name}", disabled=not ai_on, value=default_ai_key, autocomplete="off")
         st.text_input("Model name", key=f"aimodel_{ai_name}", disabled=not ai_on, value=default_model)
         st.caption(preset["note"])
 
@@ -227,7 +227,7 @@ running = bool(job and job["status"] == "running")
 can_retry = bool(job and job["status"] == "stopped" and job["i"] < len(job["blocks"]))
 
 cols = st.columns([1, 1, 1, 6])
-cols[0].button("Find news", type = "primary", on_click=start_job, disabled=running)
+cols[0].button("Find", type = "primary", on_click=start_job, disabled=running)
 if running:
     cols[1].button("Cancel", on_click=cancel_job)
 if can_retry:
@@ -251,18 +251,20 @@ if ss.stories:
         ss.frame_version = ss.version
 
     col_config = {
-        "Keep": st.column_config.CheckboxColumn(width="small"),
-        "Reroll": st.column_config.CheckboxColumn(width="small"),
-        "Date": st.column_config.TextColumn(width="small"),
-        "Topic": st.column_config.TextColumn(width="small"),
-        "Score": st.column_config.NumberColumn(format="%.1f", width="small"),
-        "Title": st.column_config.TextColumn(width="large"),
-        "Why": st.column_config.TextColumn(width="large"),
-        "Link": st.column_config.LinkColumn(display_text="open", width="small"),
+        "Keep": st.column_config.CheckboxColumn(width=55),
+        "Reroll": st.column_config.CheckboxColumn(width=60),
+        "Date": st.column_config.TextColumn(width=90),
+        "Topic": st.column_config.TextColumn(width=95),
+        "Score": st.column_config.NumberColumn(format="%.1f", width=55),
+        "Title": st.column_config.TextColumn(width=420),
+        "Link": st.column_config.LinkColumn(display_text="Source", width=55),
+        "Why": st.column_config.TextColumn(width=420),
     }
 
     edited = st.data_editor(
         ss.frame,
+        column_order=["Keep", "Reroll", "Date", "Topic", "Score", "Title", "Link", "Why"],
+        row_height=38,
         key=f"table_{ss.version}",
         hide_index = True,
         width = "stretch", 
@@ -270,11 +272,15 @@ if ss.stories:
         column_config=col_config,
     )
     ss.kept = set(edited.loc[edited["Keep"], "Link"])
+    with st.expander("Read full article"):
+        for s in ss.stories:
+            st.markdown(f"**[{s['title']}]({s['url']})**")
+            st.caption(format_why(s))
     export = edited.drop(columns=["Reroll"])
     if ss.kept:
         export = export[export["Link"].isin(ss.kept)]
     with actions_area:
-        row = st.columns([1, 1, 1, 6])
+        row = st.columns([2, 2, 2, 4])
         row[0].button("Reroll ticked", on_click = reroll_ticked, disabled=running)
         row[1].button("Reroll all", on_click = reroll_all, disabled=running, help="Replaces every story that is not kept")
         row[2].download_button(

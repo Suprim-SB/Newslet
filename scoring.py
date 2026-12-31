@@ -1,6 +1,6 @@
 #it cleans the text that is given, filters noise, snd scores the artices based on keywords
 import re
-from htlm import unescape
+from html import unescape
 ScoringVersion = 2
 CHECKS = {
     "debate": {"target": 4, "words": ["critics", "critic", "argue", "argues", "argued", "argument", "arguments", "debate", "debates", "debated", "ban", "bans", "banned", "controversial", "controversy", "oppose", "opposed", "opposition", "campaigners", "concern", "concerns", "concerned", "dispute", "disputes", "disputed", "backlash", "divisive", "supporters"]},
@@ -9,9 +9,9 @@ CHECKS = {
     "theme": {"target": 6, "words": ["climate", "education", "technology", "artificial intelligence", "health", "inequality", "freedom", "poverty", "social media", "media", "culture", "privacy", "democracy", "ethics", "environment", "energy", "sustainability", "gender", "science", "journalism"]}
 }
 NOISEPHRASES = [
-    "as it happened", "live updates", "liveblog", "quiz", "crossword", "podcast", "newsletter",
-    "in pictures", "cartoon", "letters", "sponsored", "sunday briefing", "monday briefing", "tuesday briefing",
-    "wednesday briefing", "thursday briefing", "friday briefing", "saturday briefing"]
+    "as it happened", "live updates", "liveblog", "quiz", "crossword", "podcast", "newsletter", "podcasts", "newsletters"
+    "in pictures", "cartoon", "letters", "sponsored", "sunday briefing", "monday briefing", "tuesday briefing", "cartoons"
+    "wednesday briefing", "thursday briefing", "friday briefing", "saturday briefing", "quizzes", "crosswords"]
 CONTRASTWORDS = ["however", "although", "whereas", "on the other hand", "critics", "supporters"]
 MaxChecks = 2
 MaxChecks = 2
@@ -23,6 +23,8 @@ def clean(html):
     if not html:
         return ""
     return unescape(re.sub(r"<[^>]+>", "", html))
+
+def is_noisy(title, url=""):
     title = (title or "").lower()
     for phrase in NOISEPHRASES:
         if count_term(title, phrase) > 0:

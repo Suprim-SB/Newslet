@@ -4,7 +4,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent 
 CACHEFILE = HERE / "news_cache.json"
-KEYFILE = HERE / "key.json"
+KEYFILE = HERE / "keys.json"
 
 def load_json(path, default):
     try:

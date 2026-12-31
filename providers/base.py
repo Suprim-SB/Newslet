@@ -12,8 +12,8 @@ class Provider:
 
     def get_json(self, base, parameters):
         url = base + "?" + urlencode(parameters)
-        response = urlopen(url, timeout = 30)
-        return json.load(response)
+        with urlopen(url, timeout=30) as response:
+            return json.load(response)
     
     def search(self, key, topic, first, last, paid):
         raise NotImplementedError

@@ -5,24 +5,12 @@ PROMPT_VERSION = 2
 AiWeight = 0.7
 MaxSnippet = 280
 
-PRESETS = {
+PRESET = { #i only added one for now
     "Gemini": {
         "base": "https://generativelanguage.googleapis.com/v1beta/openai",
-        "model": "gemini-3.5-flash",
+        "model": "gemini-3.6-flash",
         "env": "GEMINI_API_KEY",
         "note": "Get a key from aistudio.google.com/apikey"
-    },
-    "Groq": {
-        "base": "https://api.groq.com/openai/v1",
-        "model": "openai/gpt-oss-120b",
-        "env": "GROQ_API_KEY",
-        "note": "Get a key from console.groq.com/keys"
-    },
-    "OpenRouter": {
-        "base": "https://openrouter.ai/api/v1",
-        "model": "",
-        "env": "OPENROUTER_API_KEY",
-        "note": "Choose a model ending in :free"
     }
 }
 #instructions to ai
@@ -72,7 +60,7 @@ def chat(base, key, model, messages):
         "User-Agent": "newslet/1.0"
     })
 
-    with urlopen(request, timeout=60) as response:
+    with urlopen(request, timeout=180) as response:
         result = json.load(response)
     return result["choices"][0]["message"]["content"]
 

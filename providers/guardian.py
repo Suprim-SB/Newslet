@@ -4,7 +4,7 @@ from scoring import clean
 
 class Guardian(Provider):
     name = "Guardian"
-    env = "Guardian_Api_Key"
+    env = "GUARDIAN_API_KEY"
     note = "Free key at open-platform.theguardian.com"
 
     SECTIONS = {
@@ -25,7 +25,7 @@ class Guardian(Provider):
             "to-date": last, 
             "page-size": 30, 
             "order-by": "relevance",
-            "show-fields": "trailText, bodyText",
+            "show-fields": "trailText,bodyText",
             "api-key": key
         }
         data = self.get_json("https://content.guardianapis.com/search" , parameters)
